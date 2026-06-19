@@ -19,14 +19,19 @@ The repository also contains optional adapters for real ColPali retrieval and vi
 
 ## Code map
 
+Open the package-level [`source code map`](../src/multimodal_rag_lab/README.md) for the shortest orientation.
+
 | Module | Responsibility | Read it when... |
 |---|---|---|
-| [`pdf.py`](../src/multimodal_rag_lab/pdf.py) | Creates the sample PDF, extracts text, and renders PNG pages | You want to change ingestion or the sample document |
-| [`models.py`](../src/multimodal_rag_lab/models.py) | Defines `PageRecord` and `SearchHit` | You want to understand data passed between stages |
-| [`index.py`](../src/multimodal_rag_lab/index.py) | Saves and loads `artifacts/index.json` | You want to add index fields or another storage backend |
-| [`retrievers.py`](../src/multimodal_rag_lab/retrievers.py) | Implements BM25, transparent reranking, and toy MaxSim | You want to compare retrieval algorithms |
-| [`colpali_backend.py`](../src/multimodal_rag_lab/colpali_backend.py) | Implements the optional real ColPali index and search path | You have a GPU and want visual multi-vector retrieval |
-| [`answer.py`](../src/multimodal_rag_lab/answer.py) | Implements local evidence and optional vision answers | You want to change generation or prompting |
+| [`sample_multimodal_documents.py`](../src/multimodal_rag_lab/sample_multimodal_documents.py) | Creates PDF, PPTX, PNG, and JPEG test files | You want more representative multimodal inputs |
+| [`one_stage_document_parsing.py`](../src/multimodal_rag_lab/one_stage_document_parsing.py) | Demonstrates one unified structured PDF pass | You want to understand end-to-end parsing orchestration |
+| [`two_stage_document_parsing.py`](../src/multimodal_rag_lab/two_stage_document_parsing.py) | Separates region detection, recognition, and assembly | You want to understand pipeline parsing orchestration |
+| [`image_based_retrieval_colpali.py`](../src/multimodal_rag_lab/image_based_retrieval_colpali.py) | Implements optional real ColPali retrieval | You have a GPU and want visual multi-vector retrieval |
+| [`pdf_page_processing.py`](../src/multimodal_rag_lab/pdf_page_processing.py) | Extracts native PDF text and renders PNG pages | You want to change baseline PDF ingestion |
+| [`page_index_store.py`](../src/multimodal_rag_lab/page_index_store.py) | Saves and loads `artifacts/index.json` | You want to add index fields or another storage backend |
+| [`retrieval_strategies.py`](../src/multimodal_rag_lab/retrieval_strategies.py) | Implements BM25, transparent reranking, and toy MaxSim | You want to compare retrieval algorithms |
+| [`answer_generation.py`](../src/multimodal_rag_lab/answer_generation.py) | Implements local evidence and optional vision answers | You want to change generation or prompting |
+| [`pipeline_data_models.py`](../src/multimodal_rag_lab/pipeline_data_models.py) | Defines parsed elements, pages, records, and hits | You want to understand data exchanged between stages |
 | [`cli.py`](../src/multimodal_rag_lab/cli.py) | Connects commands to pipeline functions | You want to add a command or trace an end-to-end run |
 
 ## Data model
@@ -44,6 +49,21 @@ PageRecord
 
 Search returns `SearchHit` values containing the page, final score, method name, and optional first-stage candidate score.
 
+The parsing examples use two additional records:
+
+```text
+ParsedPage
+|-- source
+|-- page_number
+|-- strategy
+|-- text
+`-- elements[]
+    |-- element_type
+    |-- text
+    |-- bounding_box
+    `-- recognition_stage
+```
+
 ## Generated artifacts
 
 After ingestion:
@@ -51,6 +71,8 @@ After ingestion:
 ```text
 artifacts/
 |-- index.json
+|-- one_stage_parse.json
+|-- two_stage_parse.json
 `-- pages/
     |-- sample_finance_report-page-001.png
     |-- sample_finance_report-page-002.png
@@ -91,17 +113,55 @@ The call path is:
 
 ```text
 cli.py
-  -> index.ingest_pdf
-  -> pdf.render_pdf
+  -> page_index_store.ingest_pdf
+  -> pdf_page_processing.render_pdf
   -> PageRecord list
-  -> index.save_index
+  -> page_index_store.save_index
 ```
 
 Inspect `artifacts/index.json`, then open each PNG under `artifacts/pages/`.
 
 This baseline uses the PDF's native text layer. A scanned PDF needs OCR for the text branch, but its pages can still be rendered for the visual branch.
 
-## Checkpoint 3: single-stage retrieval
+## Checkpoint 3: generate multiple multimodal file types
+
+```powershell
+uv run multimodal-rag-lab make-examples
+```
+
+This creates:
+
+```text
+data/examples/
+|-- quarterly_report.pdf
+|-- architecture_overview.pptx
+|-- service_health_dashboard.png
+`-- scanned_invoice.jpg
+```
+
+The files exercise native document structure, slide layout, clean dashboard graphics, and scan-like OCR input. See [`data/README.md`](../data/README.md) for suggested questions.
+
+## Checkpoint 4: compare one-stage and two-stage parsing
+
+```powershell
+uv run multimodal-rag-lab parse-one-stage .\data\sample_finance_report.pdf
+uv run multimodal-rag-lab parse-two-stage .\data\sample_finance_report.pdf
+```
+
+The first command performs one `page.get_text("dict")` structured pass. It demonstrates the orchestration shape of a unified parser without claiming to be a VLM/OCR model.
+
+The second command performs explicit stages:
+
+```text
+native PDF block detection
+  -> region type + bounding box
+  -> region-specific recognition
+  -> top-to-bottom / left-to-right assembly
+```
+
+Compare `artifacts/one_stage_parse.json` with `artifacts/two_stage_parse.json`. Comments in both source files mark the exact replacement points for production layout detectors, OCR, table, formula, chart, or captioning models.
+
+## Checkpoint 5: single-stage retrieval
 
 ```powershell
 uv run multimodal-rag-lab search "Which quarter had the highest cloud revenue?" --mode single
@@ -118,7 +178,7 @@ query
 
 There is no reranker. This is a cheap text baseline, not multimodal retrieval.
 
-## Checkpoint 4: multistage retrieval
+## Checkpoint 6: multistage retrieval
 
 ```powershell
 uv run multimodal-rag-lab search "Who approves invoices above $50,000?" --mode multi
@@ -135,7 +195,7 @@ query
 
 The JSON result includes both `candidate_score` and final `score`, so ranking changes remain visible. The second stage is deliberately transparent and deterministic. It teaches the control flow; it is not a learned cross-encoder.
 
-## Checkpoint 5: understand late interaction
+## Checkpoint 7: understand late interaction
 
 ```powershell
 uv run multimodal-rag-lab search "Where are page embeddings stored?" --mode late-demo
@@ -150,7 +210,7 @@ The local lesson:
 
 This explains MaxSim mechanics but does not inspect pixels. Command output labels it `toy-token-maxsim-not-colpali` to prevent confusion.
 
-## Checkpoint 6: produce a cited local answer
+## Checkpoint 8: produce a cited local answer
 
 ```powershell
 uv run multimodal-rag-lab ask "Who approves invoices above $50,000?" --mode multi
@@ -158,7 +218,7 @@ uv run multimodal-rag-lab ask "Who approves invoices above $50,000?" --mode mult
 
 The default `evidence` generator selects the most query-relevant sentence from each retrieved page and adds a source/page citation. It is useful for retrieval debugging because it cannot hide a bad retrieval result behind fluent model output.
 
-## Checkpoint 7: real ColPali retrieval
+## Checkpoint 9: real ColPali retrieval
 
 A CUDA GPU is strongly recommended. The first run downloads model weights.
 
@@ -188,7 +248,7 @@ text query
 
 The first adapter intentionally supports the documented `vidore/colpali-v1.3` class. Other ColVision variants can require a different model and processor class.
 
-## Checkpoint 8: vision-language generation
+## Checkpoint 10: vision-language generation
 
 Copy the configuration template:
 

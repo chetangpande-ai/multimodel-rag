@@ -1,7 +1,7 @@
 [project]
 name = "multimodal-rag-lab"
 version = "0.1.0"
-description = "Hands-on PDF multimodal RAG lab: page rendering, retrieval, reranking, and ColPali"
+description = "Hands-on multimodal document RAG lab with parsing, retrieval, reranking, and ColPali"
 readme = "README.md"
 authors = [
     { name = "chetangpande-ai", email = "chetangpande1@gmail.com" }
@@ -11,6 +11,7 @@ dependencies = [
     "numpy>=2.4.6",
     "pillow>=12.2.0",
     "pymupdf>=1.27.2.3",
+    "python-pptx>=1.0.2",
     "rank-bm25>=0.2.2",
 ]
 

@@ -23,8 +23,10 @@ This documentation is arranged as a short course. Read it in order the first tim
 ### Session 2: retrieval experiments
 
 1. Follow Chapter 3.
-2. Compare `single`, `multi`, and `late-demo` modes.
-3. Replace the sample question or ingest your own PDF.
+2. Generate PDF, PPTX, PNG, and JPEG inputs with `make-examples`.
+3. Compare the `parse-one-stage` and `parse-two-stage` outputs.
+4. Compare `single`, `multi`, and `late-demo` retrieval modes.
+5. Replace the sample question or ingest your own PDF.
 
 ### Session 3: real visual retrieval
 

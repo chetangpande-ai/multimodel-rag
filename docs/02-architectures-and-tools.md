@@ -79,6 +79,16 @@ flowchart LR
 
 These categories can be combined. A production pipeline often uses Category 2 or 3 for searchable text and Category 1 for visual evidence.
 
+### Runnable code examples in this repository
+
+| Architecture | Source file | Local behavior |
+|---|---|---|
+| One-stage parsing | [`one_stage_document_parsing.py`](../src/multimodal_rag_lab/one_stage_document_parsing.py) | One structured PDF pass returns text and image regions |
+| Two-stage parsing | [`two_stage_document_parsing.py`](../src/multimodal_rag_lab/two_stage_document_parsing.py) | Detect regions, recognize them independently, then reconstruct reading order |
+| Image-based retrieval | [`image_based_retrieval_colpali.py`](../src/multimodal_rag_lab/image_based_retrieval_colpali.py) | Real ColPali patch embeddings and query-to-page MaxSim |
+
+The local parsing examples use native PDF structure so they run without credentials. Comments identify where production layout detectors, OCR, table, formula, chart, and VLM components would replace the teaching stand-ins.
+
 ## Local and self-hosted parsing options
 
 ### PyMuPDF

@@ -27,6 +27,9 @@ No API key or GPU is required for this path.
 | Capability | Status | What it means |
 |---|---|---|
 | PDF text extraction and page rendering | Working locally | PyMuPDF creates paired text and image representations |
+| One-stage parsing example | Working locally | One structured PDF pass returns text and image regions |
+| Two-stage parsing example | Working locally | Layout regions are detected, recognized, and reassembled |
+| Multimodal sample bundle | Working locally | Generates PDF, PPTX, PNG, and JPEG test files |
 | Single-stage retrieval | Working locally | BM25 directly ranks PDF pages |
 | Multistage retrieval | Working locally | BM25 candidates are passed through a transparent reranker |
 | Late-interaction lesson | Working locally | A toy text MaxSim implementation explains the mechanics |
@@ -77,6 +80,13 @@ uv run multimodal-rag-lab doctor
 uv run multimodal-rag-lab make-sample
 uv run multimodal-rag-lab ingest .\data\sample_finance_report.pdf
 
+# Generate more multimodal file examples
+uv run multimodal-rag-lab make-examples
+
+# Compare one-stage and two-stage PDF parsing
+uv run multimodal-rag-lab parse-one-stage .\data\sample_finance_report.pdf
+uv run multimodal-rag-lab parse-two-stage .\data\sample_finance_report.pdf
+
 # Compare retrieval modes
 uv run multimodal-rag-lab search "Which quarter had the highest revenue?" --mode single
 uv run multimodal-rag-lab search "Who approves invoices above $50,000?" --mode multi
@@ -99,7 +109,13 @@ uv run multimodal-rag-lab search "Your question" --mode multi
 .
 |-- README.md                     Project entry point
 |-- data/
-|   `-- sample_finance_report.pdf Included visual test document
+|   |-- README.md                 Sample catalogue and questions
+|   |-- sample_finance_report.pdf Included visual test document
+|   `-- examples/
+|       |-- quarterly_report.pdf
+|       |-- architecture_overview.pptx
+|       |-- service_health_dashboard.png
+|       `-- scanned_invoice.jpg
 |-- docs/
 |   |-- README.md                 Guided documentation index
 |   |-- 01-foundations.md         Concepts and terminology
@@ -108,12 +124,17 @@ uv run multimodal-rag-lab search "Your question" --mode multi
 |   |-- 04-colpali-vs-nemotron.md Model and market comparison
 |   `-- 05-evaluation.md          Benchmark design
 |-- src/multimodal_rag_lab/
-|   |-- pdf.py                    PDF generation and page rendering
-|   |-- index.py                  Page manifest persistence
-|   |-- retrievers.py             Local retrieval modes
-|   |-- colpali_backend.py        Optional real ColPali adapter
-|   |-- answer.py                 Local and vision answer paths
-|   `-- cli.py                    Command-line interface
+|   |-- README.md                 Source code map
+|   |-- sample_multimodal_documents.py
+|   |-- one_stage_document_parsing.py
+|   |-- two_stage_document_parsing.py
+|   |-- image_based_retrieval_colpali.py
+|   |-- pdf_page_processing.py
+|   |-- page_index_store.py
+|   |-- retrieval_strategies.py
+|   |-- answer_generation.py
+|   |-- pipeline_data_models.py
+|   `-- cli.py
 `-- tests/test_pipeline.py        End-to-end local checks
 ```
 

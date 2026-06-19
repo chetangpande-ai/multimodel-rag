@@ -1,3 +1,9 @@
+"""Real image-based page retrieval with ColPali.
+
+ColPali is a retriever, not a document parser: it embeds rendered page images
+as patch vectors and ranks them against text-query vectors with MaxSim.
+"""
+
 from __future__ import annotations
 
 import json
@@ -6,7 +12,7 @@ from typing import Any
 
 from PIL import Image
 
-from .models import PageRecord, SearchHit
+from .pipeline_data_models import PageRecord, SearchHit
 
 
 DEFAULT_MODEL = "vidore/colpali-v1.3"
@@ -17,7 +23,7 @@ def build_colpali_index(
     output_dir: Path,
     model_name: str = DEFAULT_MODEL,
 ) -> Path:
-    """Embed each rendered page as ColPali patch vectors."""
+    """Embed every rendered page as a matrix of ColPali patch vectors."""
 
     torch, model, processor, device = _load_runtime(model_name)
     document_embeddings = []
@@ -27,11 +33,17 @@ def build_colpali_index(
             batch = processor.process_images([image]).to(device)
         with torch.inference_mode():
             embedding = model(**batch)
+
+        # Move each page matrix to CPU before collecting the full corpus. This
+        # limits GPU memory growth during a small offline indexing run.
         document_embeddings.append(embedding[0].detach().cpu())
 
     output_dir.mkdir(parents=True, exist_ok=True)
     embedding_path = output_dir / "colpali_embeddings.pt"
     torch.save(torch.stack(document_embeddings), embedding_path)
+
+    # Embeddings and metadata are separated so page IDs remain inspectable JSON
+    # while tensors use PyTorch's efficient binary representation.
     manifest = {
         "model": model_name,
         "page_ids": [page.id for page in pages],
@@ -49,13 +61,16 @@ def search_colpali_index(
     output_dir: Path,
     top_k: int = 3,
 ) -> list[SearchHit]:
-    """Encode a text query and apply ColPali's token-to-patch MaxSim score."""
+    """Encode a text query and apply ColPali token-to-patch MaxSim scoring."""
 
     manifest_path = output_dir / "colpali_manifest.json"
     if not manifest_path.is_file():
         raise FileNotFoundError("ColPali index missing. Run colpali-index first.")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     model_name = str(manifest["model"])
+
+    # Restore the same page order used when the tensor was created. Index order
+    # and manifest order must agree for scores to map to correct page metadata.
     page_by_id = {page.id: page for page in pages}
     ordered_pages = [page_by_id[page_id] for page_id in manifest["page_ids"]]
 
@@ -64,10 +79,12 @@ def search_colpali_index(
     document_embeddings = torch.load(
         embeddings_path, map_location=device, weights_only=True
     )
-    batch = processor.process_queries([query]).to(device)
+    query_batch = processor.process_queries([query]).to(device)
     with torch.inference_mode():
-        query_embeddings = model(**batch)
-        scores = processor.score_multi_vector(query_embeddings, document_embeddings)
+        query_embeddings = model(**query_batch)
+        scores = processor.score_multi_vector(
+            query_embeddings, document_embeddings
+        )
 
     values = scores[0].detach().float().cpu().tolist()
     order = sorted(range(len(values)), key=values.__getitem__, reverse=True)[:top_k]
@@ -78,6 +95,8 @@ def search_colpali_index(
 
 
 def _load_runtime(model_name: str) -> tuple[Any, Any, Any, Any]:
+    """Load optional heavy dependencies only when ColPali is requested."""
+
     try:
         import torch
         from colpali_engine.models import ColPali, ColPaliProcessor
@@ -93,7 +112,11 @@ def _load_runtime(model_name: str) -> tuple[Any, Any, Any, Any]:
             "vidore/colpali-v1.3). ColQwen uses a different model class."
         )
     device = get_torch_device("auto")
-    dtype = torch.bfloat16 if getattr(device, "type", str(device)) != "cpu" else torch.float32
+    dtype = (
+        torch.bfloat16
+        if getattr(device, "type", str(device)) != "cpu"
+        else torch.float32
+    )
     model = ColPali.from_pretrained(
         model_name,
         torch_dtype=dtype,
@@ -101,3 +124,4 @@ def _load_runtime(model_name: str) -> tuple[Any, Any, Any, Any]:
     ).eval()
     processor = ColPaliProcessor.from_pretrained(model_name)
     return torch, model, processor, device
+

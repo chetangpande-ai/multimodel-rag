@@ -1,9 +1,18 @@
 from pathlib import Path
+from zipfile import is_zipfile
 
-from multimodal_rag_lab.answer import evidence_answer
-from multimodal_rag_lab.index import ingest_pdf, load_index
-from multimodal_rag_lab.pdf import create_sample_pdf
-from multimodal_rag_lab.retrievers import LocalRetriever
+from PIL import Image
+from pptx import Presentation
+
+from multimodal_rag_lab.answer_generation import evidence_answer
+from multimodal_rag_lab.one_stage_document_parsing import parse_pdf_one_stage
+from multimodal_rag_lab.page_index_store import ingest_pdf, load_index
+from multimodal_rag_lab.retrieval_strategies import LocalRetriever
+from multimodal_rag_lab.sample_multimodal_documents import (
+    create_multimodal_examples,
+    create_sample_pdf,
+)
+from multimodal_rag_lab.two_stage_document_parsing import parse_pdf_two_stage
 
 
 def _sample_index(tmp_path: Path):
@@ -65,3 +74,32 @@ def test_evidence_answer_has_page_citation(tmp_path: Path) -> None:
 
     assert "Finance Director" in answer
     assert "page 3" in answer
+
+
+def test_one_stage_and_two_stage_examples_are_inspectable(tmp_path: Path) -> None:
+    pdf_path = create_sample_pdf(tmp_path / "sample.pdf")
+
+    one_stage = parse_pdf_one_stage(pdf_path)
+    two_stage = parse_pdf_two_stage(pdf_path)
+
+    assert len(one_stage) == len(two_stage) == 3
+    assert one_stage[0].strategy == "one-stage-native-structured-pass"
+    assert two_stage[0].strategy == "two-stage-layout-then-recognition"
+    assert one_stage[0].elements
+    assert two_stage[0].elements
+    assert "Northwind FY2025 Results" in one_stage[0].text
+    assert "Northwind FY2025 Results" in two_stage[0].text
+
+
+def test_multimodal_example_bundle_contains_valid_file_types(tmp_path: Path) -> None:
+    examples = create_multimodal_examples(tmp_path / "examples")
+
+    assert set(examples) == {"pdf", "pptx", "png", "jpeg"}
+    assert all(path.is_file() and path.stat().st_size > 0 for path in examples.values())
+    assert is_zipfile(examples["pptx"])
+    assert len(Presentation(examples["pptx"]).slides) == 2
+
+    with Image.open(examples["png"]) as png_image:
+        assert png_image.format == "PNG"
+    with Image.open(examples["jpeg"]) as jpeg_image:
+        assert jpeg_image.format == "JPEG"

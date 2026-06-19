@@ -1,3 +1,5 @@
+"""Readable local retrieval strategies used by the learning lab."""
+
 from __future__ import annotations
 
 import hashlib
@@ -6,24 +8,34 @@ import re
 import numpy as np
 from rank_bm25 import BM25Okapi
 
-from .models import PageRecord, SearchHit
+from .pipeline_data_models import PageRecord, SearchHit
 
 
 TOKEN_PATTERN = re.compile(r"[a-z0-9]+(?:[.-][a-z0-9]+)*", re.IGNORECASE)
 
 
 def tokenize(text: str) -> list[str]:
+    """Normalize text into the simple tokens shared by all local strategies."""
+
     return [match.group(0).lower() for match in TOKEN_PATTERN.finditer(text)]
 
 
 class LocalRetriever:
-    """Small retrieval implementations for learning and offline tests."""
+    """Compare three explainable retrieval modes over the same PDF pages.
+
+    Modes:
+      * `single`: BM25 directly produces the final ranking.
+      * `multi`: BM25 candidates are passed through a transparent reranker.
+      * `late-demo`: deterministic token vectors demonstrate MaxSim mechanics.
+    """
 
     def __init__(self, pages: list[PageRecord]) -> None:
         if not pages:
             raise ValueError("At least one page is required")
         self.pages = pages
-        self.page_tokens = [tokenize(page.text) or ["__empty_page__"] for page in pages]
+        self.page_tokens = [
+            tokenize(page.text) or ["__empty_page__"] for page in pages
+        ]
         self.bm25 = BM25Okapi(self.page_tokens)
 
     def search(
@@ -33,6 +45,8 @@ class LocalRetriever:
         top_k: int = 3,
         candidate_k: int = 10,
     ) -> list[SearchHit]:
+        """Route a query to the selected local retrieval strategy."""
+
         if not query.strip():
             raise ValueError("Query cannot be empty")
         if top_k < 1:
@@ -46,6 +60,8 @@ class LocalRetriever:
         raise ValueError(f"Unknown retrieval mode: {mode}")
 
     def _single_stage(self, query: str, top_k: int) -> list[SearchHit]:
+        """Use BM25 as both candidate generator and final ranker."""
+
         scores = self.bm25.get_scores(tokenize(query))
         ranked = np.argsort(scores)[::-1]
         positive = [index for index in ranked if scores[index] > 0]
@@ -56,6 +72,8 @@ class LocalRetriever:
         ]
 
     def _multi_stage(self, query: str, top_k: int, candidate_k: int) -> list[SearchHit]:
+        """Retrieve broad BM25 candidates, then apply a readable reranking formula."""
+
         query_tokens = tokenize(query)
         stage_one_scores = self.bm25.get_scores(query_tokens)
         candidate_count = min(max(candidate_k, top_k), len(self.pages))
@@ -66,6 +84,9 @@ class LocalRetriever:
         for index in candidates:
             coverage = _query_coverage(query_tokens, self.page_tokens[index])
             phrase = _bigram_coverage(query_tokens, self.page_tokens[index])
+
+            # The weights are intentionally visible. This is a teaching heuristic,
+            # not a trained reranker or a claimed production relevance formula.
             final_score = 0.35 * normalized[index] + 0.55 * coverage + 0.10 * phrase
             reranked.append(
                 SearchHit(
@@ -80,11 +101,15 @@ class LocalRetriever:
         return (positive or reranked)[:top_k]
 
     def _late_interaction_demo(self, query: str, top_k: int) -> list[SearchHit]:
+        """Demonstrate MaxSim with text tokens, not ColPali image patches."""
+
         query_vectors = _token_vectors(tokenize(query))
         hits: list[SearchHit] = []
         for page, tokens in zip(self.pages, self.page_tokens, strict=True):
             document_vectors = _token_vectors(tokens)
             similarities = query_vectors @ document_vectors.T
+
+            # Every query token selects its strongest document-token match.
             max_sim = similarities.max(axis=1).mean()
             hits.append(
                 SearchHit(page, float(max_sim), "toy-token-maxsim-not-colpali")
@@ -115,12 +140,12 @@ def _bigram_coverage(query_tokens: list[str], document_tokens: list[str]) -> flo
 
 
 def _token_vectors(tokens: list[str], dimensions: int = 96) -> np.ndarray:
-    """Hash character n-grams into deterministic vectors for a MaxSim lesson."""
+    """Hash character n-grams into deterministic vectors for the MaxSim lesson."""
 
     vectors = np.zeros((len(tokens), dimensions), dtype=np.float32)
     for row, token in enumerate(tokens):
         padded = f"^{token}$"
-        grams = [padded[i : i + 3] for i in range(max(1, len(padded) - 2))]
+        grams = [padded[index : index + 3] for index in range(max(1, len(padded) - 2))]
         for gram in grams:
             digest = hashlib.blake2b(gram.encode("utf-8"), digest_size=8).digest()
             bucket = int.from_bytes(digest[:4], "little") % dimensions
@@ -130,3 +155,4 @@ def _token_vectors(tokens: list[str], dimensions: int = 96) -> np.ndarray:
         if norm:
             vectors[row] /= norm
     return vectors
+
