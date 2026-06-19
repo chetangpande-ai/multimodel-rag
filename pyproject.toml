@@ -1,0 +1,41 @@
+[project]
+name = "multimodal-rag-lab"
+version = "0.1.0"
+description = "Hands-on PDF multimodal RAG lab: page rendering, retrieval, reranking, and ColPali"
+readme = "README.md"
+authors = [
+    { name = "chetangpande-ai", email = "chetangpande1@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.4.6",
+    "pillow>=12.2.0",
+    "pymupdf>=1.27.2.3",
+    "rank-bm25>=0.2.2",
+]
+
+[project.scripts]
+multimodal-rag-lab = "multimodal_rag_lab:main"
+
+[project.optional-dependencies]
+colpali = [
+    "accelerate>=1.0",
+    "colpali-engine>=0.3.17,<0.4",
+]
+vision = [
+    "openai>=2.0",
+    "python-dotenv>=1.0",
+]
+azure = [
+    "azure-identity>=1.19",
+    "azure-search-documents>=11.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.2,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
